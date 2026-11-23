@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { safeSessionStorage } from '../utils/safeStorage';
 
 export const useBookingModalStore = create(
   persist(
@@ -38,7 +39,7 @@ export const useBookingModalStore = create(
     {
       name: 'rio-active-booking-hold',
       partialize: (state) => ({ activeBooking: state.activeBooking }),
-      storage: createJSONStorage(() => sessionStorage),
+      storage: createJSONStorage(() => safeSessionStorage),
     }
   )
 );
