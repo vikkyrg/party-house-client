@@ -20,6 +20,7 @@ import { getImageUrl, handleImageError } from '../utils/imageUtils';
 import { useCakes } from '../hooks/useCakes';
 import { getRoomPriceForDuration } from '../utils/dateUtils';
 import { clearBookingDraft, readBookingDraft, writeBookingDraft } from '../utils/bookingDraft';
+import { safeSessionStorage } from '../utils/safeStorage';
 
 const STEPS = [
   { id: 'details', title: 'Guest Details' },
@@ -35,7 +36,7 @@ export function BookingPage() {
   const [bookingDraft] = useState(readBookingDraft);
   const theaterId = bookingDraft?.theaterId;
   const { user, setGuestDetails } = useAuthStore();
-  
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -51,20 +52,20 @@ export function BookingPage() {
       ? bookingDraft.currentStep
       : 1
   ));
-  
+
   const [theater, setTheater] = useState(null);
   const [eventTypes, setEventTypes] = useState([]);
   const [addons, setAddons] = useState([]);
   const [configuredAdvanceAmount, setConfiguredAdvanceAmount] = useState(750);
   const [paymentSettings, setPaymentSettings] = useState(null);
-  
+
   const selectedDate = bookingDraft?.date;
   const selectedTimeSlot = bookingDraft?.timeSlot;
   const selectedTimeSlotId = bookingDraft?.timeSlotId;
   const duration = Number(bookingDraft?.duration) || 2;
   const roomId = bookingDraft?.roomId;
   const [room, setRoom] = useState(null);
-  
+
   const displayTimeSlot = selectedTimeSlot;
 
   const [selectedEventType, setSelectedEventType] = useState(bookingDraft?.selectedEventType || '');
@@ -90,7 +91,7 @@ export function BookingPage() {
   const [createdBooking, setCreatedBooking] = useState(bookingDraft?.createdBooking || null);
   const [slotHoldId, setSlotHoldId] = useState('');
   const bookingSubmissionInProgress = useRef(false);
-  
+
   useEffect(() => {
     if (
       !theaterId ||
@@ -108,11 +109,11 @@ export function BookingPage() {
     const fetchData = async () => {
       try {
         const holdStorageKey = `booking-hold:${theaterId}:${roomId}:${selectedDate}:${selectedTimeSlotId || selectedTimeSlot}`;
-        let holdId = window.sessionStorage.getItem(holdStorageKey);
+        let holdId = safeSessionStorage.getItem(holdStorageKey);
         if (!holdId) {
           const randomBytes = window.crypto.getRandomValues(new Uint8Array(12));
           holdId = Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-          window.sessionStorage.setItem(holdStorageKey, holdId);
+          safeSessionStorage.setItem(holdStorageKey, holdId);
         }
 
         const [theaterRes, roomRes, eventsRes, addonsRes, settingsRes, holdRes] = await Promise.all([
@@ -135,8 +136,8 @@ export function BookingPage() {
           throw new Error(holdRes.message || 'The selected time slot could not be reserved.');
         }
         setSlotHoldId(holdRes.data.holdId);
-        window.sessionStorage.setItem(holdStorageKey, holdRes.data.holdId);
-        
+        safeSessionStorage.setItem(holdStorageKey, holdRes.data.holdId);
+
         if (theaterRes.success) setTheater(theaterRes.data);
         if (roomRes?.success && roomRes.data) setRoom(roomRes.data);
         if (eventsRes.success) setEventTypes(eventsRes.data);
@@ -208,8 +209,8 @@ export function BookingPage() {
       }
       return next;
     });
-  }; 
-  
+  };
+
   const {
     theaterPrice,
     cakePrice,
@@ -221,13 +222,13 @@ export function BookingPage() {
     processedAddons
   } = useMemo(() => {
     const currentPrice = getRoomPriceForDuration(room, duration);
-      
+
     return calculateBookingTotal(
       room ? { ...theater, price: currentPrice } : theater,
-      eventTypes.find(e => e._id === selectedEventType), 
+      eventTypes.find(e => e._id === selectedEventType),
       selectedCake,
       cakesList,
-      selectedAddons, 
+      selectedAddons,
       addons,
       duration,
       configuredAdvanceAmount
@@ -275,7 +276,7 @@ export function BookingPage() {
       setCurrentStep(p => Math.min(p + 1, STEPS.length));
     }
   };
-  
+
   const handleBack = () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setCurrentStep(p => Math.max(p - 1, 1));
@@ -310,7 +311,7 @@ export function BookingPage() {
       }
       const refreshedHoldId = refreshedHold.data.holdId;
       setSlotHoldId(refreshedHoldId);
-      window.sessionStorage.setItem(holdStorageKey, refreshedHoldId);
+      safeSessionStorage.setItem(holdStorageKey, refreshedHoldId);
 
       const payload = {
         theaterId,
@@ -328,8 +329,8 @@ export function BookingPage() {
           size: selectedCake.size,
           isEggless: Boolean(selectedCake.isEggless)
         } : null,
-        addOns: Object.entries(selectedAddons).map(([id, selection]) => ({ 
-          id, 
+        addOns: Object.entries(selectedAddons).map(([id, selection]) => ({
+          id,
           quantity: selection.quantity || 1
         })),
         customerDetails: {
@@ -337,12 +338,12 @@ export function BookingPage() {
           phone: cleanedPhone || customerDetails.phone,
         }
       };
-      
+
       const bookingRes = await bookingService.createBooking(payload);
       if (!bookingRes.success || !bookingRes.data?._id) {
         throw new Error(bookingRes.message || 'The booking could not be created. Please try again.');
       }
-      window.sessionStorage.removeItem(holdStorageKey);
+      safeSessionStorage.removeItem(holdStorageKey);
       const bookingRecord = bookingRes.data;
       setCreatedBooking(bookingRecord);
       setActiveBooking({
@@ -413,36 +414,36 @@ export function BookingPage() {
           Celebrate · Watch · Create memories
         </div>
       </div>
-      
+
       <div className="container relative z-10 mx-auto max-w-[1340px] px-4 md:px-6 flex flex-col lg:flex-row items-start gap-6">
-        
+
         {/* Main Content Area */}
         <div className="flex-1">
-          
+
           {/* Booking Context Header */}
           <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} className="mb-4 p-3 md:p-4 bg-[#fffaf5] border border-[#ead9ca] rounded-[18px] shadow-[0_4px_18px_rgba(75,43,20,0.06)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-3 min-w-0">
-                {roomImage ? (
-                  <img src={roomImage} alt={room?.name || theater?.name} onError={handleImageError} className="h-14 w-20 shrink-0 rounded-lg object-cover object-center border border-[#ead9ca]" />
-                ) : (
-                  <div className="h-14 w-20 shrink-0 rounded-lg bg-[#f4e7da] border border-[#ead9ca]" aria-hidden="true" />
-                )}
-                <div className="min-w-0">
-                  <h2 className="text-[17px] font-heading font-extrabold text-[#17171c] truncate">
-                    {theater?.name} · {room?.name}
-                  </h2>
-                  <div className="text-[11px] font-bold text-[#8c5211] mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {theater?.city?.name || 'Bengaluru'} · {theater?.name}</span>
-                    <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {new Date(selectedDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
-                    <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> {selectedTimeSlot}</span>
-                  </div>
+            <div className="flex items-center gap-3 min-w-0">
+              {roomImage ? (
+                <img src={roomImage} alt={room?.name || theater?.name} onError={handleImageError} className="h-14 w-20 shrink-0 rounded-lg object-cover object-center border border-[#ead9ca]" />
+              ) : (
+                <div className="h-14 w-20 shrink-0 rounded-lg bg-[#f4e7da] border border-[#ead9ca]" aria-hidden="true" />
+              )}
+              <div className="min-w-0">
+                <h2 className="text-[17px] font-heading font-extrabold text-[#17171c] truncate">
+                  {theater?.name} · {room?.name}
+                </h2>
+                <div className="text-[11px] font-bold text-[#8c5211] mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {theater?.city?.name || 'Bengaluru'} · {theater?.name}</span>
+                  <span className="flex items-center gap-1"><Calendar className="w-3.5 h-3.5" /> {new Date(selectedDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Kolkata' })}</span>
+                  <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5" /> {selectedTimeSlot}</span>
                 </div>
               </div>
-              <div className="flex gap-2 w-full sm:w-auto">
-                <button onClick={() => navigate(`/theaters/${theaterId}`)} className="px-3.5 py-2 bg-[#f9f2eb] hover:bg-[#f4e6d9] text-[#8c5211] text-[11px] font-bold rounded-full transition border border-[#ead9ca] flex items-center justify-center gap-1.5 w-full sm:w-auto whitespace-nowrap">
-                  Change Theater / Time
-                </button>
-              </div>
+            </div>
+            <div className="flex gap-2 w-full sm:w-auto">
+              <button onClick={() => navigate(`/theaters/${theaterId}`)} className="px-3.5 py-2 bg-[#f9f2eb] hover:bg-[#f4e6d9] text-[#8c5211] text-[11px] font-bold rounded-full transition border border-[#ead9ca] flex items-center justify-center gap-1.5 w-full sm:w-auto whitespace-nowrap">
+                Change Theater / Time
+              </button>
+            </div>
           </motion.div>
 
           <div className="mb-6">
@@ -463,7 +464,7 @@ export function BookingPage() {
           <div className="bg-[#fffaf5] rounded-[24px] border border-[#ead9ca] p-5 shadow-[0_8px_30px_rgba(75,43,20,0.06)] md:p-8">
             <AnimatePresence mode="wait">
               <motion.div key={currentStep} initial={{ opacity: 0, x: 18 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -18 }} transition={{ duration: 0.2, ease: 'easeOut' }}>
-                
+
                 {/* STEP 1: DETAILS */}
                 {currentStep === 1 && (
                   <div className="space-y-8">
@@ -502,7 +503,7 @@ export function BookingPage() {
                           <input type="email" value={customerDetails.email} onChange={(e) => setCustomerDetails((prev) => ({ ...prev, email: e.target.value }))} placeholder="For booking receipt" className="h-11 w-full rounded-full border border-[#ead9ca] bg-[#f9f6f0] px-4 text-[13px] text-[#17171c] font-medium outline-none transition focus:border-[#a9651c] focus:ring-1 focus:ring-[#a9651c]/20 placeholder:text-[#a6998f]" />
                         </div>
                       </div>
-                      
+
                       <div className="grid gap-5 md:grid-cols-2">
                         <div>
                           <label className="mb-2 block text-[11px] font-bold text-[#17171c] uppercase tracking-wide">Number of Members *</label>
@@ -534,11 +535,10 @@ export function BookingPage() {
                         <button
                           key={type._id}
                           onClick={() => { setSelectedEventType(type._id); setError(null); }}
-                          className={`relative overflow-hidden rounded-2xl border text-left transition-all duration-300 h-48 group ${
-                            selectedEventType === type._id
-                              ? 'border-[#8c5211] shadow-md ring-2 ring-[#8c5211]'
-                              : 'border-[#ecdcd1] hover:shadow-lg'
-                          }`}
+                          className={`relative overflow-hidden rounded-2xl border text-left transition-all duration-300 h-48 group ${selectedEventType === type._id
+                            ? 'border-[#8c5211] shadow-md ring-2 ring-[#8c5211]'
+                            : 'border-[#ecdcd1] hover:shadow-lg'
+                            }`}
                         >
                           <img src={getImageUrl(type.image)} alt={type.name} onError={handleImageError} className="absolute inset-0 w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-110" />
                           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent" />
@@ -564,7 +564,7 @@ export function BookingPage() {
                         <h2 className="mb-2 text-[24px] font-bold text-[#1a1c21] font-heading">Select Cake</h2>
                         <p className="text-[14px] text-[#6b5c52]">Choose a cake for your celebration (optional).</p>
                       </div>
-                      
+
                       <div className="inline-flex items-center rounded-full border border-[#ead9ca] bg-[#fffaf5] p-1 shadow-sm">
                         {[['standard', 'Standard Cakes'], ['premium', 'Premium Cakes']].map(([category, label]) => (
                           <button
@@ -587,11 +587,10 @@ export function BookingPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedCake(null)}
-                        className={`group relative flex items-center justify-between rounded-xl border px-3.5 py-2.5 sm:px-4 sm:py-3 text-left transition-all duration-200 cursor-pointer min-h-[48px] w-full sm:w-1/2 ${
-                          !selectedCake
-                            ? 'border-[#a9651c] bg-[#fffaf5] shadow-[0_0_0_1.5px_rgba(169,101,28,0.25)]'
-                            : 'border-[#ead9ca] bg-white hover:border-[#a9651c] hover:bg-[#fffaf5]'
-                        }`}
+                        className={`group relative flex items-center justify-between rounded-xl border px-3.5 py-2.5 sm:px-4 sm:py-3 text-left transition-all duration-200 cursor-pointer min-h-[48px] w-full sm:w-1/2 ${!selectedCake
+                          ? 'border-[#a9651c] bg-[#fffaf5] shadow-[0_0_0_1.5px_rgba(169,101,28,0.25)]'
+                          : 'border-[#ead9ca] bg-white hover:border-[#a9651c] hover:bg-[#fffaf5]'
+                          }`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${!selectedCake ? 'bg-[#a9651c]/10 text-[#a9651c]' : 'bg-[#fcf5eb] text-[#8c5211]'}`}>
@@ -625,15 +624,14 @@ export function BookingPage() {
                         {visibleCakes.map(cake => {
                           const isSelected = selectedCake?.cakeId === cake._id;
                           const cakeSizes = cake.sizes || [];
-                          
+
                           return (
                             <div
                               key={cake._id}
-                              className={`relative flex flex-col overflow-hidden rounded-2xl border text-left transition-all duration-300 group bg-white ${
-                                isSelected
-                                  ? 'border-[#8c5211] shadow-md ring-2 ring-[#8c5211]'
-                                  : 'border-[#ecdcd1] hover:shadow-lg'
-                              }`}
+                              className={`relative flex flex-col overflow-hidden rounded-2xl border text-left transition-all duration-300 group bg-white ${isSelected
+                                ? 'border-[#8c5211] shadow-md ring-2 ring-[#8c5211]'
+                                : 'border-[#ecdcd1] hover:shadow-lg'
+                                }`}
                             >
                               {/* Large Top Image Container matching Occasion Cards */}
                               <div className="relative h-48 sm:h-52 w-full overflow-hidden shrink-0 bg-[#f8f4ee]">
@@ -647,7 +645,7 @@ export function BookingPage() {
                                 ) : (
                                   <div className="flex h-full w-full items-center justify-center text-[#c2b4a7] font-medium text-xs">No Image</div>
                                 )}
-                                
+
                                 {isSelected && (
                                   <div className="absolute top-3 right-3 z-10 bg-[#8c5211] text-white rounded-full p-1 shadow-md">
                                     <Check className="h-4 w-4" />
@@ -663,7 +661,7 @@ export function BookingPage() {
                                     <p className="text-[12px] text-[#6b5c52] line-clamp-2 leading-relaxed">{cake.description}</p>
                                   )}
                                 </div>
-                                
+
                                 <div className="mt-auto space-y-2 pt-2 border-t border-[#f4e7da]">
                                   <div className="flex flex-wrap gap-2">
                                     {cakeSizes.map(size => {
@@ -684,11 +682,10 @@ export function BookingPage() {
                                               isEggless: false
                                             }));
                                           }}
-                                          className={`flex-1 min-w-[90px] whitespace-nowrap rounded-lg border px-3 py-2 text-[12px] font-bold transition-all duration-200 cursor-pointer ${
-                                            isSizeSelected
-                                              ? 'border-[#8c5211] bg-[#8c5211] text-white shadow-sm'
-                                              : 'border-[#ead9ca] bg-[#faf8f5] text-[#1a1c21] hover:border-[#8c5211] hover:bg-white'
-                                          }`}
+                                          className={`flex-1 min-w-[90px] whitespace-nowrap rounded-lg border px-3 py-2 text-[12px] font-bold transition-all duration-200 cursor-pointer ${isSizeSelected
+                                            ? 'border-[#8c5211] bg-[#8c5211] text-white shadow-sm'
+                                            : 'border-[#ead9ca] bg-[#faf8f5] text-[#1a1c21] hover:border-[#8c5211] hover:bg-white'
+                                            }`}
                                         >
                                           {size.label} · ₹{size.price}
                                         </button>
@@ -723,7 +720,7 @@ export function BookingPage() {
                           </div>
                         </div>
                       );
-                      
+
                       return (
                         <div key={cat} className="space-y-4">
                           <h3 className="text-lg font-bold font-heading text-[#1a1c21] border-b border-[#ecdcd1] pb-2 uppercase tracking-wider">{cat} (optional)</h3>
@@ -732,8 +729,8 @@ export function BookingPage() {
                               const isSelected = !!selectedAddons[addon._id];
                               const displayPrice = getAddonPriceForDuration(addon, duration);
 
-                              const imagesList = Array.isArray(addon.images) && addon.images.length > 0 
-                                ? addon.images 
+                              const imagesList = Array.isArray(addon.images) && addon.images.length > 0
+                                ? addon.images
                                 : (addon.image ? [addon.image] : []);
 
                               return (
@@ -741,20 +738,19 @@ export function BookingPage() {
                                   key={addon._id}
                                   type="button"
                                   onClick={() => handleAddonToggle(addon._id)}
-                                  className={`relative flex flex-col overflow-hidden rounded-2xl border text-left transition-all duration-300 group bg-white cursor-pointer ${
-                                    isSelected
-                                      ? 'border-[#8c5211] shadow-md ring-2 ring-[#8c5211]'
-                                      : 'border-[#ecdcd1] hover:shadow-lg'
-                                  }`}
+                                  className={`relative flex flex-col overflow-hidden rounded-2xl border text-left transition-all duration-300 group bg-white cursor-pointer ${isSelected
+                                    ? 'border-[#8c5211] shadow-md ring-2 ring-[#8c5211]'
+                                    : 'border-[#ecdcd1] hover:shadow-lg'
+                                    }`}
                                 >
                                   {/* Top Image Container matching Occasion Cards */}
                                   <div className="relative h-48 sm:h-52 w-full overflow-hidden shrink-0 bg-[#f8f4ee]">
                                     {imagesList.length === 1 && (
-                                      <img 
-                                        src={getImageUrl(imagesList[0]?.url || imagesList[0]) || '/placeholder.png'} 
-                                        alt={addon.name} 
-                                        onError={handleImageError} 
-                                        className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105" 
+                                      <img
+                                        src={getImageUrl(imagesList[0]?.url || imagesList[0]) || '/placeholder.png'}
+                                        alt={addon.name}
+                                        onError={handleImageError}
+                                        className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
                                       />
                                     )}
 
@@ -762,11 +758,11 @@ export function BookingPage() {
                                       <div className="grid grid-cols-2 gap-1 h-full w-full">
                                         {imagesList.map((img, i) => (
                                           <div key={i} className="h-full w-full overflow-hidden relative">
-                                            <img 
-                                              src={getImageUrl(img?.url || img) || '/placeholder.png'} 
-                                              alt={`${addon.name} ${i + 1}`} 
-                                              onError={handleImageError} 
-                                              className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105" 
+                                            <img
+                                              src={getImageUrl(img?.url || img) || '/placeholder.png'}
+                                              alt={`${addon.name} ${i + 1}`}
+                                              onError={handleImageError}
+                                              className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
                                             />
                                           </div>
                                         ))}
@@ -777,11 +773,11 @@ export function BookingPage() {
                                       <div className="grid grid-cols-3 gap-1 h-full w-full">
                                         {imagesList.slice(0, 3).map((img, i) => (
                                           <div key={i} className="h-full w-full overflow-hidden relative">
-                                            <img 
-                                              src={getImageUrl(img?.url || img) || '/placeholder.png'} 
-                                              alt={`${addon.name} ${i + 1}`} 
-                                              onError={handleImageError} 
-                                              className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105" 
+                                            <img
+                                              src={getImageUrl(img?.url || img) || '/placeholder.png'}
+                                              alt={`${addon.name} ${i + 1}`}
+                                              onError={handleImageError}
+                                              className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
                                             />
                                           </div>
                                         ))}
@@ -997,11 +993,10 @@ export function BookingPage() {
                     type="button"
                     onClick={handleCreateBooking}
                     disabled={submitting || !termsAccepted}
-                    className={`h-11 flex items-center justify-center rounded-full px-10 font-bold text-[13px] transition-all shadow-sm ${
-                      !termsAccepted || submitting
-                        ? 'bg-[#d6ccc2] text-[#857a70] cursor-not-allowed border border-[#c4b8ac]'
-                        : 'bg-[#a9651c] text-white hover:bg-[#8e5217] cursor-pointer'
-                    }`}
+                    className={`h-11 flex items-center justify-center rounded-full px-10 font-bold text-[13px] transition-all shadow-sm ${!termsAccepted || submitting
+                      ? 'bg-[#d6ccc2] text-[#857a70] cursor-not-allowed border border-[#c4b8ac]'
+                      : 'bg-[#a9651c] text-white hover:bg-[#8e5217] cursor-pointer'
+                      }`}
                   >
                     Pay Advance ₹{advanceAmount}
                   </button>
@@ -1010,7 +1005,7 @@ export function BookingPage() {
             )}
           </div>
         </div>
-        
+
         {/* Sticky Booking Summary on Desktop, full-width block on mobile */}
         <div className="w-full lg:w-[350px] xl:w-[370px] shrink-0 self-start lg:sticky top-24 z-20">
           <div className="bg-[#fffaf5] rounded-[22px] border border-[#ead9ca] p-5 shadow-[0_10px_30px_rgba(75,43,20,0.07)] max-h-[calc(100vh-7rem)] overflow-y-auto">
@@ -1032,7 +1027,7 @@ export function BookingPage() {
                 </p>
               </div>
             </div>
-            
+
             <div className="space-y-4 text-[14px]">
               <div className="space-y-1.5 border-b border-dashed border-[#ecdcd1] pb-3">
                 <div className="flex justify-between"><span className="text-[#6b5c52]">Theater name</span><span className="font-bold text-[#1a1c21] text-right">{theater?.name}</span></div>
@@ -1047,7 +1042,7 @@ export function BookingPage() {
                 </div>
                 <span className="font-bold text-[#1a1c21]">₹{theaterPrice}</span>
               </div>
-              
+
               {processedCake && (
                 <div className="flex justify-between items-start border-t border-dashed border-[#ecdcd1] pt-3 mt-3">
                   <div className="flex flex-col">
@@ -1057,7 +1052,7 @@ export function BookingPage() {
                   <span className="font-bold text-[#1a1c21]">₹{processedCake.total}</span>
                 </div>
               )}
-              
+
               {processedAddons.length > 0 && (
                 <div className="border-t border-dashed border-[#ecdcd1] pt-3 mt-3 space-y-2">
                   <div className="flex justify-between items-center">
@@ -1097,7 +1092,7 @@ export function BookingPage() {
             </div>
           </div>
         </div>
-        
+
       </div>
 
       {/* Responsive QR Payment Modal */}

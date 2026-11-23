@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { safeSessionStorage } from '../utils/safeStorage';
 
 export const useAuthStore = create(
   persist(
@@ -11,7 +12,7 @@ export const useAuthStore = create(
     {
       name: 'guest-storage',
       partialize: (state) => ({ user: state.user }),
-      storage: createJSONStorage(() => sessionStorage),
+      storage: createJSONStorage(() => safeSessionStorage),
     }
   )
 );
