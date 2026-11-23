@@ -20,7 +20,6 @@ import { getImageUrl, handleImageError } from '../utils/imageUtils';
 import { useCakes } from '../hooks/useCakes';
 import { getRoomPriceForDuration } from '../utils/dateUtils';
 import { clearBookingDraft, readBookingDraft, writeBookingDraft } from '../utils/bookingDraft';
-import { safeSessionStorage } from '../utils/safeStorage';
 
 const STEPS = [
   { id: 'details', title: 'Guest Details' },
@@ -109,11 +108,11 @@ export function BookingPage() {
     const fetchData = async () => {
       try {
         const holdStorageKey = `booking-hold:${theaterId}:${roomId}:${selectedDate}:${selectedTimeSlotId || selectedTimeSlot}`;
-        let holdId = safeSessionStorage.getItem(holdStorageKey);
+        let holdId = window.sessionStorage.getItem(holdStorageKey);
         if (!holdId) {
           const randomBytes = window.crypto.getRandomValues(new Uint8Array(12));
           holdId = Array.from(randomBytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
-          safeSessionStorage.setItem(holdStorageKey, holdId);
+          window.sessionStorage.setItem(holdStorageKey, holdId);
         }
 
         const [theaterRes, roomRes, eventsRes, addonsRes, settingsRes, holdRes] = await Promise.all([
@@ -136,7 +135,7 @@ export function BookingPage() {
           throw new Error(holdRes.message || 'The selected time slot could not be reserved.');
         }
         setSlotHoldId(holdRes.data.holdId);
-        safeSessionStorage.setItem(holdStorageKey, holdRes.data.holdId);
+        window.sessionStorage.setItem(holdStorageKey, holdRes.data.holdId);
 
         if (theaterRes.success) setTheater(theaterRes.data);
         if (roomRes?.success && roomRes.data) setRoom(roomRes.data);
@@ -311,7 +310,7 @@ export function BookingPage() {
       }
       const refreshedHoldId = refreshedHold.data.holdId;
       setSlotHoldId(refreshedHoldId);
-      safeSessionStorage.setItem(holdStorageKey, refreshedHoldId);
+      window.sessionStorage.setItem(holdStorageKey, refreshedHoldId);
 
       const payload = {
         theaterId,
@@ -343,7 +342,7 @@ export function BookingPage() {
       if (!bookingRes.success || !bookingRes.data?._id) {
         throw new Error(bookingRes.message || 'The booking could not be created. Please try again.');
       }
-      safeSessionStorage.removeItem(holdStorageKey);
+      window.sessionStorage.removeItem(holdStorageKey);
       const bookingRecord = bookingRes.data;
       setCreatedBooking(bookingRecord);
       setActiveBooking({
