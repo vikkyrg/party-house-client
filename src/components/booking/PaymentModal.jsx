@@ -277,7 +277,8 @@ export function PaymentModal({
     Math.round(parsedPaymentAmount * 100) === parsedPaymentAmount * 100;
   const upiIntentParams = new URLSearchParams({
     pa: mobileUpiId,
-    pn: 'Shailaja Govindraju',
+    pn: theaterName,
+    am: canCreateUpiIntent ? parsedPaymentAmount.toFixed(2) : '',
     cu: 'INR',
     tn: `Booking ${bookingRef}`,
   });
