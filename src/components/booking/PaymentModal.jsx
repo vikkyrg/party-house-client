@@ -275,41 +275,20 @@ export function PaymentModal({
     parsedPaymentAmount >= 1 &&
     parsedPaymentAmount <= remainingBalance &&
     Math.round(parsedPaymentAmount * 100) === parsedPaymentAmount * 100;
-  const upiIntentParams = new URLSearchParams({
-    pa: mobileUpiId,
-    pn: theaterName,
-    am: canCreateUpiIntent ? parsedPaymentAmount.toFixed(2) : '',
-    cu: 'INR',
-    tn: `Booking ${bookingRef}`,
-  });
-  const upiIntentQuery = upiIntentParams.toString();
-  const upiIntentUrl = canCreateUpiIntent ? `upi://pay?${upiIntentQuery}` : '';
-  const upiAppOptions = [
-    {
-      label: 'Google Pay',
-      href: `tez://upi/pay?${upiIntentQuery}`,
-      icon: 'G',
-      iconClass: 'bg-white text-[#4285f4] border border-slate-200',
-    },
-    {
-      label: 'PhonePe',
-      href: `phonepe://pay?${upiIntentQuery}`,
-      icon: 'P',
-      iconClass: 'bg-[#5f259f] text-white',
-    },
-    {
-      label: 'Paytm',
-      href: `paytmmp://pay?${upiIntentQuery}`,
-      icon: '₹',
-      iconClass: 'bg-[#00baf2] text-white',
-    },
-    {
-      label: 'Other UPI Apps',
-      href: upiIntentUrl,
-      icon: 'UPI',
-      iconClass: 'bg-[#138808] text-white',
-    },
+  const verifiedPayeeName = 'Shailaja Govindraju';
+  const transactionRef = bookingRef !== 'PENDING' ? bookingRef : (bookingDbId || '');
+  const upiIntentPairs = [
+    ['pa', mobileUpiId],
+    ['pn', verifiedPayeeName],
+    ['am', canCreateUpiIntent ? parsedPaymentAmount.toFixed(2) : ''],
+    ['cu', 'INR'],
+    ['tn', `Booking ${bookingRef}`],
+    ...(transactionRef ? [['tr', transactionRef]] : []),
   ];
+  const upiIntentQuery = upiIntentPairs
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .join('&');
+  const upiIntentUrl = canCreateUpiIntent ? `upi://pay?${upiIntentQuery}` : '';
 
   const handleSubmitUpi = async (e) => {
     e.preventDefault();
@@ -602,35 +581,40 @@ export function PaymentModal({
                   <section className="md:hidden rounded-2xl border border-[#ebdcd0] bg-[#fcf8f4]/70 p-3.5" aria-label="UPI payment options">
                     <h4 className="text-sm font-extrabold text-slate-900">Pay with a UPI app</h4>
                     <p className="mt-1 text-[11px] text-slate-600">
-                      Pay ₹{paymentAmountInput ? Number(paymentAmountInput).toLocaleString('en-IN') : '—'} to {theaterName}. Return here to submit your UTR.
+                      Pay ₹{paymentAmountInput ? Number(paymentAmountInput).toLocaleString('en-IN') : '—'} to {verifiedPayeeName}. Return here to submit your UTR.
                     </p>
                     {mobileUpiId ? (
-                      <div className="mt-3 grid grid-cols-2 gap-2">
-                        {upiAppOptions.map((option) => (
-                          <a
-                            key={option.label}
-                            href={canCreateUpiIntent ? option.href : undefined}
-                            aria-label={option.label}
-                            aria-disabled={!canCreateUpiIntent || isHoldExpired || isConfirmed}
-                            onClick={(event) => {
-                              if (!canCreateUpiIntent || isHoldExpired || isConfirmed) {
-                                event.preventDefault();
-                                return;
-                              }
-                              setMessage('Complete payment in your UPI app, then return here and submit the UTR. App launch does not confirm payment.');
-                            }}
-                            className={`flex min-w-0 items-center gap-2 rounded-xl border border-[#ebdcd0] bg-white p-2 text-left transition ${
-                              !canCreateUpiIntent || isHoldExpired || isConfirmed
-                                ? 'cursor-not-allowed opacity-50'
-                                : 'hover:border-[#94551a] hover:bg-[#fffaf5] active:scale-[0.98]'
-                            }`}
-                          >
-                            <span aria-hidden="true" className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-extrabold ${option.iconClass}`}>
-                              {option.icon}
-                            </span>
-                            <span className="min-w-0 truncate text-xs font-bold text-slate-800">{option.label}</span>
-                          </a>
-                        ))}
+                      <div className="mt-3 flex flex-col gap-2">
+                        <a
+                          href={canCreateUpiIntent ? upiIntentUrl : undefined}
+                          aria-label="Pay with UPI App"
+                          aria-disabled={!canCreateUpiIntent || isHoldExpired || isConfirmed}
+                          onClick={(event) => {
+                            if (!canCreateUpiIntent || isHoldExpired || isConfirmed) {
+                              event.preventDefault();
+                              return;
+                            }
+                            setMessage('Complete payment in your UPI app, then return here and submit the UTR. App launch does not confirm payment.');
+                          }}
+                          className={`flex w-full items-center justify-center gap-2 rounded-xl border border-[#94551a] bg-[#94551a] px-3 py-2.5 text-xs font-bold text-white transition ${
+                            !canCreateUpiIntent || isHoldExpired || isConfirmed
+                              ? 'cursor-not-allowed opacity-50'
+                              : 'hover:bg-[#784312] active:scale-[0.98]'
+                          }`}
+                        >
+                          <span aria-hidden="true" className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-white/15 text-[10px] font-extrabold">
+                            UPI
+                          </span>
+                          <span>Pay with UPI App (GPay / PhonePe / Paytm)</span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={handleCopyUpiId}
+                          className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#ebdcd0] bg-white px-3 py-2 text-xs font-bold text-slate-800 transition hover:border-[#94551a] hover:bg-[#fffaf5]"
+                        >
+                          {upiCopied ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5 text-slate-600" />}
+                          <span>{upiCopied ? 'UPI ID copied' : `Copy UPI ID: ${mobileUpiId}`}</span>
+                        </button>
                       </div>
                     ) : (
                       <p className="mt-2 text-xs text-amber-800" role="status">
@@ -638,7 +622,7 @@ export function PaymentModal({
                       </p>
                     )}
                     <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
-                      Your payment remains pending until an admin verifies it. If an app does not open, choose Other UPI Apps.
+                      Your payment remains pending until an admin verifies it. You can also scan the Static UPI QR below.
                     </p>
                   </section>
 
